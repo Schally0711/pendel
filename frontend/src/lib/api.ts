@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 
 /** Routes that work without a login (the layout doesn't gate them, 401s don't redirect). */
-export const PUBLIC_ROUTES = ['/login', '/setup', '/invite', '/reset'];
+export const PUBLIC_ROUTES = ['/login', '/setup', '/invite', '/reset', '/register', '/forgot', '/confirm'];
 
 export const isPublicPath = (path: string) => PUBLIC_ROUTES.some((p) => path.startsWith(p));
 

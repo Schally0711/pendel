@@ -10,7 +10,7 @@ PASSWORD = "correct horse battery"
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PENDEL_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("PENDEL_SECURE_COOKIES", "false")
-    from pendel.auth import account_limiter, login_limiter
+    from pendel import auth, oidc
     from pendel.config import get_settings
     from pendel.db import get_engine, get_sessionmaker
 
@@ -20,8 +20,10 @@ def client(tmp_path, monkeypatch):
     from pendel import setup
 
     setup.reset()
-    login_limiter._hits.clear()
-    account_limiter._hits.clear()
+    for limiter in vars(auth).values():
+        if isinstance(limiter, auth.RateLimiter):
+            limiter._hits.clear()
+    oidc.reset()
     from pendel.main import create_app
 
     with TestClient(create_app(), headers={"X-Requested-With": "pendel"}) as c:
@@ -42,3 +44,29 @@ def admin(client):
     )
     assert r.status_code == 201, r.text
     return client
+
+
+@pytest.fixture
+def configure(client, monkeypatch):
+    """Change PENDEL_* settings of the running app: configure(SMTP_HOST="x", ...)."""
+    from pendel.config import get_settings
+
+    def change(**env: str) -> None:
+        for key, value in env.items():
+            monkeypatch.setenv(f"PENDEL_{key}", value)
+        get_settings.cache_clear()
+
+    yield change
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def outbox(configure, monkeypatch):
+    """Turn e-mail on and collect the messages instead of sending them."""
+    from pendel import mail
+
+    sent = []
+    configure(SMTP_HOST="smtp.test", SMTP_FROM="Pendel <pendel@example.org>")
+    configure(PUBLIC_URL="https://pendel.example.org")
+    monkeypatch.setattr(mail, "_deliver", lambda msg, to: sent.append((to, msg)))
+    return sent

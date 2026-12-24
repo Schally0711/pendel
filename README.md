@@ -42,7 +42,9 @@ The documentation is in German; see the [English summary](#english-summary) belo
 - **Statistik:** Gleitzeitverlauf, Ist/Soll pro Woche und Monat, Homeoffice-Anteil, Arbeitszeitfenster, Arbeitsweg
 - **Monatsbericht** zum Drucken bzw. als PDF, **CSV-Export**, **Steuerübersicht** (Entfernungspauschale, Homeoffice-Pauschale)
 - **Kalender-Abo** (iCal) für Abwesenheiten und Feiertage
-- **Mehrere Nutzer** per Einladungslink, Zwei-Faktor-Anmeldung (TOTP), Geräteübersicht
+- **Mehrere Nutzer** per Einladungslink oder Selbstregistrierung mit Freigabe, Zwei-Faktor-Anmeldung (TOTP),
+  Geräteübersicht, optional Single Sign-on (OpenID Connect)
+- **Optional:** Wochenbericht per E-Mail, Prometheus-Metriken
 - Deutsch und Englisch, heller und dunkler Modus, ein Container mit SQLite
 
 ## Schnellstart mit Docker
@@ -64,7 +66,7 @@ services:
 
 ```bash
 docker compose up -d
-docker logs pendel        # zeigt den Einrichtungscode für das erste Konto
+docker exec pendel cat /data/setup-code   # Einrichtungscode für das erste Konto
 ```
 
 Dann `http://<server>:8000` öffnen, den Einrichtungscode eingeben und das Admin-Konto anlegen. Weitere Personen
@@ -96,9 +98,10 @@ Sicherheitslücken bitte nicht als Issue, sondern wie in [SECURITY.md](SECURITY.
 ## English summary
 
 - **What:** self-hosted work time tracking (home office / office / commute), flexitime balance, vacation account,
-  public holidays per German state, statistics, printable monthly time sheet, CSV export, German tax overview, iCal feed, multi-user with invitations and TOTP.
-- **Install:** use the `compose.yaml` above (`ghcr.io/schally0711/pendel`, amd64 + arm64), run `docker logs pendel`
-  for the one-time setup code, open `http://<host>:8000`. Data lives in the `/data` volume (SQLite).
+  public holidays per German state, statistics, printable monthly time sheet, CSV export, German tax overview, iCal feed, multi-user with invitations or approved
+  self-registration, TOTP, OpenID Connect, weekly e-mail report, Prometheus metrics.
+- **Install:** use the `compose.yaml` above (`ghcr.io/schally0711/pendel`, amd64 + arm64), run
+  `docker exec pendel cat /data/setup-code` for the one-time setup code, open `http://<host>:8000`. Data lives in the `/data` volume (SQLite).
   Put it behind an HTTPS reverse proxy or tunnel and set `PENDEL_FORWARDED_ALLOW_IPS` to the proxy address.
 - **Update:** `docker compose pull && docker compose up -d`. The schema is migrated on startup; a backup of the
   database is written to `/data/backups` before every migration.

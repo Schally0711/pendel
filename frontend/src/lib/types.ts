@@ -27,6 +27,42 @@ export interface User {
 	subdivision: string | null;
 	is_admin: boolean;
 	totp_enabled: boolean;
+	has_password: boolean;
+	weekly_report: boolean;
+	share_metrics: boolean;
+}
+
+export interface AdminUser extends User {
+	pending: boolean;
+	email_confirmed: boolean;
+	created_at: string;
+}
+
+export interface AdminInstance {
+	version: string;
+	public_url: string | null;
+	registration_open: boolean;
+	mail: boolean;
+	mail_from: string | null;
+	mail_server: string | null;
+	sso_name: string | null;
+	sso_issuer: string | null;
+	password_login: boolean;
+	metrics: boolean;
+}
+
+export interface MailTestResult {
+	ok: boolean;
+	to: string;
+	error: string | null;
+}
+
+export interface Identity {
+	id: number;
+	issuer: string;
+	label: string;
+	created_at: string;
+	last_login_at: string | null;
 }
 
 export interface Employment {
@@ -164,6 +200,7 @@ export interface Invitation {
 	expires_at: string;
 	used_at: string | null;
 	token?: string;
+	emailed?: boolean | null;
 }
 
 export interface Subdivision {

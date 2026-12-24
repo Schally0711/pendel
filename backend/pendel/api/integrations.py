@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, HTTPException, Request, status
 from sqlalchemy import select
 
+from .. import metrics
 from ..auth import DB, BasicTokenUser, CurrentUser, login, new_token
 from ..automation import DEVICE_ACTIVE, ZONE_ENTER, ZONE_LEAVE, expand_zone_change, process, recent_duplicate
 from ..models import ApiToken, Event, User, utcnow
@@ -56,6 +57,7 @@ def _record(
         db.add(event)
         db.flush()
         process(db, user, event)
+        metrics.EVENTS.labels(type_).inc()
         out.append(EventOut.model_validate(event))
     return out
 

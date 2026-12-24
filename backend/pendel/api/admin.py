@@ -1,39 +1,41 @@
 """Admin: invitations and user management."""
 
 import secrets
-from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 from starlette.background import BackgroundTask
 
-from .. import __version__, restore
+from .. import __version__, mail, restore
 from ..auth import (
     DB,
     AdminUser,
-    check_second_factor,
+    confirm_identity,
     disable_totp,
     end_other_sessions,
     expires_in,
+    mail_limiter,
     new_token,
-    verify_password,
 )
 from ..config import get_settings
 from ..db import backup_database, get_engine
-from ..instance import PUBLIC_URL, public_url, set_value
-from ..models import Invitation, PasswordReset, User, utcnow
+from ..instance import PUBLIC_URL, REGISTRATION, mail_links, public_url, registration_open, set_value
+from ..models import Invitation, User, utcnow
 from ..schemas import (
+    AdminInstanceOut,
+    AdminUserOut,
     AdminUserUpdate,
     InstanceIn,
-    InstanceOut,
     InvitationCreate,
     InvitationCreated,
     InvitationOut,
+    MailTestResult,
     PasswordResetCreated,
-    UserOut,
 )
+from ..users import is_last_admin
+from .account import create_reset
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -52,7 +54,13 @@ def create_invitation(data: InvitationCreate, admin: AdminUser, db: DB) -> Invit
     )
     db.add(inv)
     db.commit()
-    return InvitationCreated(**InvitationOut.model_validate(inv).model_dump(), token=token)
+    emailed = None
+    if data.email:
+        base = mail_links(db)
+        emailed = base is not None and mail.try_send(
+            data.email, mail.invitation(data.locale, f"{base}/invite/{token}", data.valid_days)
+        )
+    return InvitationCreated(**InvitationOut.model_validate(inv).model_dump(), token=token, emailed=emailed)
 
 
 @router.delete("/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -65,8 +73,8 @@ def delete_invitation(invitation_id: int, _admin: AdminUser, db: DB) -> None:
 
 
 @router.get("/users")
-def list_users(_admin: AdminUser, db: DB) -> list[UserOut]:
-    return [UserOut.model_validate(u) for u in db.scalars(select(User).order_by(User.id))]
+def list_users(_admin: AdminUser, db: DB) -> list[AdminUserOut]:
+    return [AdminUserOut.model_validate(u) for u in db.scalars(select(User).order_by(User.id))]
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -81,18 +89,34 @@ def delete_user(user_id: int, admin: AdminUser, db: DB) -> None:
 
 
 @router.patch("/users/{user_id}")
-def update_user(user_id: int, data: AdminUserUpdate, _admin: AdminUser, db: DB) -> UserOut:
+def update_user(user_id: int, data: AdminUserUpdate, _admin: AdminUser, db: DB) -> AdminUserOut:
     """Grant or revoke admin rights; there is always at least one admin."""
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    if user.is_admin and not data.is_admin:
-        admins = db.scalar(select(func.count(User.id)).where(User.is_admin)) or 0
-        if admins <= 1:
-            raise HTTPException(status.HTTP_409_CONFLICT, "last_admin")
+    if user.pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, "account_pending")
+    if not data.is_admin and is_last_admin(db, user):
+        raise HTTPException(status.HTTP_409_CONFLICT, "last_admin")
     user.is_admin = data.is_admin
     db.commit()
-    return UserOut.model_validate(user)
+    return AdminUserOut.model_validate(user)
+
+
+@router.post("/users/{user_id}/approve")
+def approve_user(user_id: int, _admin: AdminUser, db: DB, tasks: BackgroundTasks) -> AdminUserOut:
+    """Let a self-registered person in (rejecting = deleting the account)."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    if user.pending:
+        user.pending = False
+        user.confirm_token_hash = None
+        db.commit()
+        if base := mail_links(db):
+            note = mail.approved(user.locale, user.display_name, f"{base}/login")
+            tasks.add_task(mail.try_send, user.email, note)
+    return AdminUserOut.model_validate(user)
 
 
 @router.delete("/users/{user_id}/totp", status_code=status.HTTP_204_NO_CONTENT)
@@ -105,28 +129,13 @@ def reset_totp(user_id: int, _admin: AdminUser, db: DB) -> None:
     end_other_sessions(db, user, None)
 
 
-RESET_LINK_HOURS = 24
-
-
 @router.post("/users/{user_id}/password-reset", status_code=status.HTTP_201_CREATED)
 def create_password_reset(user_id: int, admin: AdminUser, db: DB) -> PasswordResetCreated:
     """One-time link (24 h) to set a new password; earlier unused links of that user become invalid."""
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    for old in db.scalars(
-        select(PasswordReset).where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None))
-    ):
-        old.used_at = utcnow()
-    token, token_hash = new_token()
-    reset = PasswordReset(
-        user_id=user.id,
-        token_hash=token_hash,
-        created_by_id=admin.id,
-        expires_at=utcnow() + timedelta(hours=RESET_LINK_HOURS),
-    )
-    db.add(reset)
-    db.commit()
+    token, reset = create_reset(db, user, created_by_id=admin.id)
     return PasswordResetCreated(token=token, expires_at=reset.expires_at)
 
 
@@ -151,9 +160,8 @@ def download_backup(_admin: AdminUser) -> FileResponse:
 async def restore_backup(request: Request, admin: AdminUser, db: DB) -> None:
     """Replace ALL data with an uploaded backup (raw body). Confirmed with the admin's password
     (header X-Confirm-Password, plus X-Confirm-Totp with 2FA)."""
-    if not verify_password(admin.password_hash, request.headers.get("x-confirm-password", "")):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_password")
-    check_second_factor(db, admin, request.headers.get("x-confirm-totp"))
+    headers = request.headers
+    confirm_identity(db, request, admin, headers.get("x-confirm-password"), headers.get("x-confirm-totp"))
     db.close()
     await _restore_upload(request)
 
@@ -172,6 +180,41 @@ async def _restore_upload(request: Request) -> None:
 
 
 @router.put("/instance")
-def update_instance(data: InstanceIn, _admin: AdminUser, db: DB) -> InstanceOut:
-    set_value(db, PUBLIC_URL, data.public_url)
-    return InstanceOut(version=__version__, public_url=public_url(db))
+def update_instance(data: InstanceIn, _admin: AdminUser, db: DB) -> AdminInstanceOut:
+    if "public_url" in data.model_fields_set:
+        set_value(db, PUBLIC_URL, data.public_url)
+    if data.registration_open is not None:
+        set_value(db, REGISTRATION, "1" if data.registration_open else None)
+    return _instance(db)
+
+
+@router.get("/instance")
+def get_instance(_admin: AdminUser, db: DB) -> AdminInstanceOut:
+    return _instance(db)
+
+
+def _instance(db: DB) -> AdminInstanceOut:
+    s = get_settings()
+    return AdminInstanceOut(
+        version=__version__,
+        public_url=public_url(db),
+        mail=s.mail_enabled,
+        registration_open=registration_open(db),
+        mail_from=s.smtp_from if s.mail_enabled else None,
+        mail_server=s.smtp_host if s.mail_enabled else None,
+        sso_name=s.oidc_name if s.oidc_enabled else None,
+        sso_issuer=s.oidc_issuer if s.oidc_enabled else None,
+        password_login=s.password_login_enabled,
+        metrics=s.secret("metrics_token") is not None,
+    )
+
+
+@router.post("/mail/test")
+def send_test_mail(admin: AdminUser) -> MailTestResult:
+    """Send a test message to the admin's own address and report what the server said."""
+    mail_limiter.check(f"test:{admin.id}")
+    try:
+        mail.send(admin.email, mail.test_mail(admin.locale))
+    except mail.MailError as e:
+        return MailTestResult(ok=False, to=admin.email, error=str(e))
+    return MailTestResult(ok=True, to=admin.email)

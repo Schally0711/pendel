@@ -1,7 +1,7 @@
 """Request and response models of the HTTP API."""
 
 from datetime import date, datetime
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -21,6 +21,9 @@ def _check_span(start: datetime | None, end: datetime | None) -> None:
 # --- auth / users ---
 
 
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+$"
+
+
 class Credentials(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(max_length=1024)
@@ -28,7 +31,7 @@ class Credentials(BaseModel):
 
 
 class SetupIn(BaseModel):
-    email: str = Field(min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+$")
+    email: str = Field(min_length=3, max_length=255, pattern=EMAIL_PATTERN)
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=1024)
     display_name: str = Field(min_length=1, max_length=100)
     locale: str = Field(default="de", pattern=r"^(de|en)$")
@@ -36,14 +39,48 @@ class SetupIn(BaseModel):
 
 
 class Registration(BaseModel):
-    email: str = Field(min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+$")
+    email: str = Field(min_length=3, max_length=255, pattern=EMAIL_PATTERN)
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=1024)
     display_name: str = Field(min_length=1, max_length=100)
     locale: str = Field(default="de", pattern=r"^(de|en)$")
 
 
+class LoginOptions(BaseModel):
+    """What the login page offers."""
+
+    password: bool
+    sso: str | None  # button label
+    registration: bool  # with e-mail and password
+    password_reset: bool  # by e-mail
+
+
+class SsoStart(BaseModel):
+    mode: Literal["login", "invite", "link", "reauth"] = "login"
+    invitation: str | None = Field(default=None, max_length=128)
+    locale: str = Field(default="de", pattern=r"^(de|en)$")
+    # link: confirms the account's owner
+    password: str | None = Field(default=None, max_length=1024)
+    totp: str | None = Field(default=None, max_length=32)
+
+
+class SsoUrl(BaseModel):
+    url: str
+
+
+class IdentityOut(Out):
+    id: int
+    issuer: str
+    label: str
+    created_at: datetime
+    last_login_at: datetime | None
+
+
+class PasswordForgotten(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+
+
 class PasswordChange(BaseModel):
-    current_password: str = Field(max_length=1024)
+    current_password: str = Field(default="", max_length=1024)  # empty: set the first one (SSO accounts)
     new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=1024)
 
 
@@ -57,10 +94,19 @@ class UserOut(Out):
     subdivision: str | None
     is_admin: bool
     totp_enabled: bool = False
+    has_password: bool = True
+    weekly_report: bool = False
+    share_metrics: bool = False
+
+
+class AdminUserOut(UserOut):
+    pending: bool
+    email_confirmed: bool
+    created_at: datetime
 
 
 class PasswordConfirm(BaseModel):
-    password: str = Field(max_length=1024)
+    password: str = Field(default="", max_length=1024)  # empty for accounts without one
     totp: str | None = Field(default=None, max_length=32)
 
 
@@ -95,6 +141,8 @@ class UserUpdate(BaseModel):
     locale: str | None = Field(default=None, pattern=r"^(de|en)$")
     timezone: str | None = Field(default=None, max_length=64)
     subdivision: str | None = Field(default=None, max_length=8)
+    weekly_report: bool | None = None
+    share_metrics: bool | None = None
 
     @field_validator("timezone")
     @classmethod
@@ -116,6 +164,8 @@ class SetupStatus(BaseModel):
 class InvitationCreate(BaseModel):
     note: str = Field(default="", max_length=255)
     valid_days: int = Field(default=7, ge=1, le=90)
+    email: str | None = Field(default=None, max_length=255, pattern=EMAIL_PATTERN)  # send the link there
+    locale: str = Field(default="de", pattern=r"^(de|en)$")
 
 
 class InvitationOut(Out):
@@ -128,6 +178,7 @@ class InvitationOut(Out):
 
 class InvitationCreated(InvitationOut):
     token: str  # shown only once
+    emailed: bool | None = None  # None = no e-mail requested
 
 
 class AdminUserUpdate(BaseModel):
@@ -590,9 +641,29 @@ class CalendarStatus(BaseModel):
 class InstanceOut(BaseModel):
     version: str
     public_url: str | None
+    mail: bool = False
+
+
+class AdminInstanceOut(InstanceOut):
+    registration_open: bool
+    mail_from: str | None
+    mail_server: str | None
+    sso_name: str | None
+    sso_issuer: str | None
+    password_login: bool
+    metrics: bool
+
+
+class MailTestResult(BaseModel):
+    ok: bool
+    to: str
+    error: str | None = None
 
 
 class InstanceIn(BaseModel):
+    """Only the given fields are changed."""
+
+    registration_open: bool | None = None
     public_url: str | None = Field(default=None, max_length=255)
 
     @field_validator("public_url")

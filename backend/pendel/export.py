@@ -17,6 +17,7 @@ from .models import (
     LoginSession,
     Place,
     User,
+    UserIdentity,
     VacationAllowance,
     WorkModel,
     WorkSession,
@@ -24,7 +25,14 @@ from .models import (
 )
 
 # Never part of an export: credentials and secrets
-SECRET_COLUMNS = {"password_hash", "token_hash", "totp_secret", "totp_last_step", "code_hash"}
+SECRET_COLUMNS = {
+    "password_hash",
+    "token_hash",
+    "totp_secret",
+    "totp_last_step",
+    "code_hash",
+    "confirm_token_hash",
+}
 
 
 def _row(obj: Any, skip: set[str] = frozenset()) -> dict[str, Any]:
@@ -73,5 +81,6 @@ def user_export(db: Session, user: User) -> dict[str, Any]:
         "commutes": rows(Commute, Commute.start),
         "events": rows(Event, Event.occurred_at),
         "api_tokens": rows(ApiToken, ApiToken.created_at),
+        "sso_identities": rows(UserIdentity, UserIdentity.created_at),
         "login_sessions": rows(LoginSession, LoginSession.created_at),
     }

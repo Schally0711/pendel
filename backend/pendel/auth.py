@@ -14,7 +14,7 @@ from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import totp
+from . import metrics, totp
 from .config import get_settings
 from .db import get_db
 from .models import ApiToken, LoginSession, RecoveryCode, User, utcnow
@@ -26,14 +26,16 @@ MIN_PASSWORD_LENGTH = 10
 
 _hasher = PasswordHasher()
 # Used to spend the same time on unknown e-mail addresses as on wrong passwords
-_DUMMY_HASH = _hasher.hash("pendel-dummy-password")
+_DUMMY_HASH = _hasher.hash(secrets.token_hex(16))
 
 
 def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
-def verify_password(password_hash: str, password: str) -> bool:
+def verify_password(password_hash: str | None, password: str) -> bool:
+    if password_hash is None:  # single sign-on only: spend the same time, never succeed
+        password_hash, password = _DUMMY_HASH, ""
     try:
         return _hasher.verify(password_hash, password)
     except (VerificationError, InvalidHashError):
@@ -57,7 +59,7 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
         return None
     if not verify_password(user.password_hash, password):
         return None
-    if _hasher.check_needs_rehash(user.password_hash):
+    if user.password_hash and _hasher.check_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
         db.commit()
     return user
@@ -108,22 +110,47 @@ def login(db: Session, request: Request, email: str, password: str, code: str | 
     The account limit only counts failures, so an attacker spreading guesses over many
     addresses is slowed down too, while the owner logging in successfully is not affected.
     """
+    if not get_settings().password_login_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "password_login_disabled")
     ip, account = client_key(request), normalize_email(email)
     login_limiter.check(ip)
     account_limiter.check(account, record=False)
     user = authenticate(db, email, password)
     if user is None:
         account_limiter.hit(account)
+        metrics.LOGINS.labels("password", "failed").inc()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_credentials")
     try:
         check_second_factor(db, user, code)
     except HTTPException as e:
         if e.detail == "invalid_totp":
             account_limiter.hit(account)
+            metrics.LOGINS.labels("password", "failed").inc()
         raise
     login_limiter.reset(ip)
     account_limiter.reset(account)
+    if user.pending:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "account_pending")
+    metrics.LOGINS.labels("password", "ok").inc()
     return user
+
+
+FRESH_LOGIN = timedelta(minutes=10)
+
+
+def confirm_identity(
+    db: Session, request: Request, user: User, password: str | None, code: str | None
+) -> None:
+    """Guard for sensitive actions: password (+ second factor), or, for people who only use single
+    sign-on, a login within the last FRESH_LOGIN (401 `reauth_required` lets the UI ask for it)."""
+    if user.password_hash is None:
+        session = current_session(request)
+        if session is None or session.created_at < utcnow() - FRESH_LOGIN:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "reauth_required")
+        return
+    if not verify_password(user.password_hash, password or ""):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_password")
+    check_second_factor(db, user, code)
 
 
 def _secure_cookie(request: Request) -> bool:
@@ -243,7 +270,7 @@ def current_user(request: Request, db: Annotated[Session, Depends(get_db)]) -> U
     if user is None and (api_token := _token_from_header(db, request)):
         request.state.api_token = api_token
         user = db.get(User, api_token.user_id)
-    if user is None:
+    if user is None or user.pending:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not_authenticated")
     return user
 
@@ -290,6 +317,10 @@ class RateLimiter:
 
 login_limiter = RateLimiter(attempts=10, window_seconds=15 * 60)  # attempts per client address
 account_limiter = RateLimiter(attempts=20, window_seconds=60 * 60)  # failures per account
+register_limiter = RateLimiter(attempts=5, window_seconds=60 * 60)  # self-registrations per address
+reset_limiter = RateLimiter(attempts=5, window_seconds=60 * 60)  # "forgot password" per address/account
+mail_limiter = RateLimiter(attempts=5, window_seconds=60 * 60)  # mails triggered by hand, per user
+sso_limiter = RateLimiter(attempts=30, window_seconds=15 * 60)  # started SSO logins per address
 
 
 def client_key(request: Request) -> str:

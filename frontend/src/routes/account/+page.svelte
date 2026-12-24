@@ -7,6 +7,9 @@
 	import { errorText } from '#lib/errors.js';
 	import type { User } from '#lib/types.js';
 	import Alert from '#lib/components/Alert.svelte';
+	import Reports from '#lib/components/Reports.svelte';
+	import SsoAccount from '#lib/components/SsoAccount.svelte';
+	import { loginOptions } from '#lib/sso.svelte.js';
 	import Security from '#lib/components/Security.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { Download, LogOut, Monitor, Moon, Sun, Trash2, Users } from '@lucide/svelte';
@@ -53,6 +56,7 @@
 			await api.post('/me/password', pw);
 			pw = { current_password: '', new_password: '' };
 			ok('password');
+			if (!auth.user?.has_password) auth.set(await api.get<User>('/me'));
 			security?.reload(); // other devices were signed out
 		} catch (err) {
 			fail('password', err);
@@ -144,13 +148,23 @@
 		</div>
 	</section>
 
+	<SsoAccount />
+
+	{#if loginOptions.password}
 	<form class="card space-y-4" onsubmit={changePassword}>
-		<h2 class="section-title">{m.change_password()}</h2>
+		<div>
+			<h2 class="section-title mb-1">{auth.user?.has_password ? m.change_password() : m.set_password()}</h2>
+			{#if !auth.user?.has_password}
+				<p class="text-sm muted">{m.set_password_text({ name: loginOptions.sso ?? 'SSO' })}</p>
+			{/if}
+		</div>
 		<div class="grid gap-4 sm:grid-cols-2">
-			<div>
-				<label class="label" for="cpw">{m.current_password()}</label>
-				<input id="cpw" type="password" class="input" bind:value={pw.current_password} required autocomplete="current-password" />
-			</div>
+			{#if auth.user?.has_password}
+				<div>
+					<label class="label" for="cpw">{m.current_password()}</label>
+					<input id="cpw" type="password" class="input" bind:value={pw.current_password} required autocomplete="current-password" />
+				</div>
+			{/if}
 			<div>
 				<label class="label" for="npw">{m.new_password()}</label>
 				<input id="npw" type="password" class="input" bind:value={pw.new_password} required minlength="10" autocomplete="new-password" />
@@ -161,8 +175,11 @@
 			<Alert message={status.password?.message ?? null} tone={status.password?.tone} />
 		</div>
 	</form>
+	{/if}
 
 	<Security bind:this={security} />
+
+	<Reports />
 
 	<section class="card space-y-3">
 		<div>
@@ -180,10 +197,12 @@
 	<Modal title={m.delete_account()} onclose={() => (deleting = false)}>
 		<form class="space-y-4" onsubmit={deleteAccount}>
 			<p class="text-sm">{m.delete_account_text()}</p>
-			<div>
-				<label class="label" for="del-pw">{m.password()}</label>
-				<input id="del-pw" type="password" class="input" bind:value={del.password} required autocomplete="current-password" />
-			</div>
+			{#if auth.user?.has_password}
+				<div>
+					<label class="label" for="del-pw">{m.password()}</label>
+					<input id="del-pw" type="password" class="input" bind:value={del.password} required autocomplete="current-password" />
+				</div>
+			{/if}
 			{#if auth.user?.totp_enabled}
 				<div>
 					<label class="label" for="del-code">{m.totp_code()}</label>

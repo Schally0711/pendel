@@ -20,6 +20,7 @@ PENDEL_FORWARDED_ALLOW_IPS=127.0.0.1
 # Optional default for the public address; can also be set in the UI (Admin → Instance)
 #PENDEL_PUBLIC_URL=https://pendel.example.com
 PENDEL_PORT=8000
+# E-mail, single sign-on and metrics: see docs/installation.md
 ENV
 	chmod 640 /etc/pendel/pendel.env
 	chgrp pendel /etc/pendel/pendel.env
@@ -27,8 +28,9 @@ fi
 
 [ -d /opt/pendel/venv ] || python3 -m venv /opt/pendel/venv
 /opt/pendel/venv/bin/pip install --quiet --upgrade pip
-/opt/pendel/venv/bin/pip install --quiet --upgrade --force-reinstall --no-deps wheels/*.whl
-/opt/pendel/venv/bin/pip install --quiet wheels/*.whl  # dependencies
+# exactly the tested versions, verified by hash (generated from backend/uv.lock)
+/opt/pendel/venv/bin/pip install --quiet --require-hashes -r requirements.txt
+/opt/pendel/venv/bin/pip install --quiet --force-reinstall --no-deps wheels/*.whl
 
 rm -rf /opt/pendel/static.new && cp -r static /opt/pendel/static.new
 rm -rf /opt/pendel/static && mv /opt/pendel/static.new /opt/pendel/static
@@ -46,8 +48,8 @@ for _ in $(seq 20); do
 		echo "Pendel $(cat VERSION) installed and running"
 		if python3 -c 'import json, sys, urllib.request; sys.exit(not json.load(urllib.request.urlopen(sys.argv[1]))["needed"])' \
 			"http://127.0.0.1:${port:-8000}/api/setup" 2>/dev/null; then
-			echo "First start: open Pendel in the browser and enter the setup code from the log:"
-			journalctl -u pendel --no-pager | grep -o 'setup code: .*' | tail -1
+			echo "First start: open Pendel in the browser and enter this setup code:"
+			cat /var/lib/pendel/setup-code 2>/dev/null || echo "(the configured PENDEL_SETUP_TOKEN)"
 		fi
 		exit 0
 	fi

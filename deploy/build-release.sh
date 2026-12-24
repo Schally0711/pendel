@@ -12,6 +12,9 @@ rm -rf "$out" && mkdir -p "$out"
 cp -r "$root/frontend/build" "$out/static"
 buildenv="$root/dist/.buildenv"
 [ -x "$buildenv/bin/pip" ] || python3 -m venv "$buildenv"
+"$buildenv/bin/pip" install --quiet uv==0.14.0
+"$buildenv/bin/uv" export --quiet --locked --no-dev --no-emit-project --project "$root/backend" \
+	--output-file "$out/requirements.txt"
 "$buildenv/bin/pip" wheel --quiet --no-deps --wheel-dir "$out/wheels" "$root/backend"
 cp "$root/deploy/install.sh" "$root/deploy/pendel.service" "$out/"
 echo "$version+$rev" > "$out/VERSION"

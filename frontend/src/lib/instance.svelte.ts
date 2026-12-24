@@ -4,13 +4,15 @@ import { api } from './api.js';
 class Instance {
 	publicUrl = $state<string | null>(null);
 	version = $state('');
+	mail = $state(false);
 	loaded = false;
 
 	async load(force = false): Promise<void> {
 		if (this.loaded && !force) return;
-		const r = await api.get<{ version: string; public_url: string | null }>('/instance');
+		const r = await api.get<{ version: string; public_url: string | null; mail: boolean }>('/instance');
 		this.publicUrl = r.public_url;
 		this.version = r.version;
+		this.mail = r.mail;
 		this.loaded = true;
 	}
 

@@ -163,16 +163,22 @@ widerrufen werden kann.
 ## Konto, Verwaltung, mehrere Personen
 
 - **Konto** (Klick auf deinen Namen oben rechts): Name, Sprache, **Darstellung** (System, Hell oder Dunkel – pro Gerät),
-  Passwort, Zwei-Faktor-Anmeldung, angemeldete Geräte, Abmelden. Unter *Deine Daten* lädst du alles herunter, was Pendel
+  Passwort, Zwei-Faktor-Anmeldung, verknüpfte SSO-Anmeldung, angemeldete Geräte, Abmelden. Unter
+  *Berichte & Freigaben* bestellst du den **Wochenbericht** (montags ab 7 Uhr per E-Mail) und gibst auf Wunsch deine
+  Zeiten für Prometheus frei. Unter *Deine Daten* lädst du alles herunter, was Pendel
   über dich speichert (JSON), oder löschst dein Konto mit allen Daten. Details in
   [Sicherheit & Datenschutz](sicherheit-und-datenschutz.md).
 - **Verwaltung** (nur Admins):
-  - Einladungslinks erstellen (standardmäßig 7 Tage gültig, einmal verwendbar)
+  - Einladungslinks erstellen (standardmäßig 7 Tage gültig, einmal verwendbar), mit eingerichtetem E-Mail-Versand direkt
+    verschicken
+  - **Selbstregistrierung** erlauben; neue Konten erscheinen unter *Warten auf Freigabe*
   - **Passwort vergessen?** Über das Schlüssel-Symbol bei einer Person einen Link zum Zurücksetzen erzeugen
-    (24 Stunden gültig, einmal verwendbar) und ihr selbst schicken – Pendel versendet keine E-Mails
+    (24 Stunden gültig, einmal verwendbar) und ihr selbst schicken. Mit E-Mail-Versand fordert sie ihn auf der
+    Anmeldeseite selbst an
   - Admin-Rechte geben oder entziehen (Krone), Zwei-Faktor-Anmeldung zurücksetzen, Personen löschen – es bleibt
     immer mindestens ein Admin
   - öffentliche Adresse der Instanz, **Sicherung herunterladen und einspielen**
     (siehe [Update & Backup](update-und-backup.md#sicherung-über-die-oberfläche))
 
-Jede Person sieht ausschließlich ihre eigenen Daten – auch Admins sehen keine Zeiten anderer.
+Jede Person sieht ausschließlich ihre eigenen Daten – auch Admins sehen keine Zeiten anderer (außer jemand gibt sie
+selbst für Prometheus frei).

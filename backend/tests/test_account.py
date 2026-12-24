@@ -121,3 +121,42 @@ def test_setup_code_from_settings(tmp_path, monkeypatch):
     finally:
         get_settings.cache_clear()
         setup.reset()
+
+
+def test_setup_code_file(client, tmp_path, caplog):
+    import stat
+
+    from pendel import setup
+
+    file = tmp_path / "setup-code"
+    assert file.read_text().strip() == setup_code()
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+    setup.reset()
+    setup.announce()  # restart: new code, not in the log
+    assert file.read_text().strip() == setup_code()
+    assert setup_code() not in caplog.text and str(file) in caplog.text
+    body = {"email": "a@b.c", "password": PASSWORD, "display_name": "A", "setup_code": setup_code()}
+    assert client.post("/api/setup", json=body).status_code == 201
+    assert not file.exists()
+
+
+def test_setup_code_logged_if_file_fails(tmp_path, monkeypatch, caplog):
+    from pendel import setup
+    from pendel.config import get_settings
+
+    monkeypatch.setenv("PENDEL_DATA_DIR", str(tmp_path / "missing"))
+    get_settings.cache_clear()
+    setup.reset()
+    setup.announce()
+    assert setup_code() in caplog.text
+    get_settings.cache_clear()
+
+
+def test_password_link_command(admin, capsys):
+    from pendel.cli import main
+
+    assert main(["password-link", "nobody@example.org"]) == 1
+    assert main(["password-link", "admin@example.org"]) == 0
+    token = capsys.readouterr().out.strip().rpartition("/")[2]
+    r = admin.post(f"/api/password-reset/{token}", json={"new_password": "from the command line"})
+    assert r.status_code == 204

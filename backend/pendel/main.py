@@ -1,13 +1,15 @@
+import asyncio
+import hmac
 import mimetypes
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, restore, setup
+from . import __version__, jobs, metrics, restore, setup
 from .api import router as api_router
 from .config import get_settings
 from .db import any_users, migrate
@@ -36,7 +38,28 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     migrate()
     if not any_users():
         setup.announce()
+    else:
+        setup.finish()  # e.g. the first account was created elsewhere, with a restored database
+    background = asyncio.create_task(jobs.loop())
     yield
+    background.cancel()
+    with suppress(asyncio.CancelledError):
+        await background
+
+
+def metrics_endpoint(request: Request) -> Response:
+    """Prometheus metrics; needs `Authorization: Bearer <PENDEL_METRICS_TOKEN>`."""
+    token = get_settings().secret("metrics_token")
+    if not token:
+        raise HTTPException(404, "metrics_disabled")
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
+        raise HTTPException(401, "not_authenticated", headers={"WWW-Authenticate": "Bearer"})
+    return Response(
+        metrics.render(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def create_app() -> FastAPI:
@@ -50,6 +73,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(api)
     app.include_router(api_router)
+    app.add_api_route("/metrics", metrics_endpoint, methods=["GET"], include_in_schema=False)
 
     @app.middleware("http")
     async def csrf_guard(request: Request, call_next):

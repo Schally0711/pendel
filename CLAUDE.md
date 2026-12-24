@@ -14,9 +14,12 @@ Pendel is a self-hosted work time tracker (home office vs. office days, commute 
 
 ## Auth & API
 
-- First run: `POST /api/setup` creates the admin (only while no user exists). Further users only via admin invitation links (`/invite/<token>`); no open registration.
+- First run: `POST /api/setup` creates the admin (only while no user exists). Setup code: `<data>/setup-code` (0600, `setup.py`), logged only if the file can't be written. Further users via admin invitation links (`/invite/<token>`), SSO auto-provisioning or, if switched on (`app_settings.registration_open`), self-registration (`registration.py`): `User.pending` accounts can't log in until an admin approves; with e-mail set up, `confirm_token_hash` must be cleared via `/confirm/[token]` before admins are notified.
 - Browser auth = session cookie (`pendel_session`, token hashed in `login_sessions`, `last_seen_at` written at most every 5 min; `auth.current_session(request)` is the request's session). Automations use `Authorization: Bearer <api token>`.
 - Login goes through `auth.login()`: Argon2id password check, rate limits per client address (`login_limiter`, all attempts) and per account (`account_limiter`, failures only), then the optional second factor. 2FA = TOTP (`totp.py`, stdlib RFC 6238, ±1 step, `users.totp_last_step` blocks replay) + 10 one-time recovery codes (hashed in `recovery_codes`); `401 totp_required` tells clients (login page, HA config flow via `/api/auth/token`) to ask for the code. Password change and enabling 2FA end all other sessions; admins can reset a user's 2FA (`DELETE /api/admin/users/{id}/totp`).
+- SSO (`oidc.py` = protocol without DB, `api/sso.py` = accounts): start is a POST (CSRF-guarded) returning the provider URL, flows live in memory bound to an HttpOnly cookie, callback always redirects (`?sso_error=<code>`, texts in `errors.ts`). `UserIdentity` matches by issuer + subject, never by e-mail. `User.password_hash` may be NULL: use `auth.confirm_identity()` for sensitive actions (password + 2FA, or a login < 10 min old → `reauth_required`).
+- Mail (`mail.py`, SMTP from env): links only via `instance.mail_links()` (public URL, never the Host header); answers must not reveal whether an address exists, so such mails are sent in background tasks. `weekly.py` + `jobs.py` (loop in the lifespan, every 10 min) send the weekly reports.
+- `/metrics` (`metrics.py`, Bearer `PENDEL_METRICS_TOKEN`, 404 without): per-user gauges only for `User.share_metrics`.
 - Security headers middleware (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cache-Control: no-store` on `/api/`).
 - CSRF guard (`main.py`): cookie-authenticated POST/PUT/PATCH/DELETE under `/api/` must send `X-Requested-With: pendel` (the frontend `api.ts` client does this; tests set it as default header).
 - Every user-owned row is loaded via `api/common.owned()` → 404 for other users' data.
@@ -51,6 +54,7 @@ Pendel is a self-hosted work time tracker (home office vs. office days, commute 
 ```bash
 # backend (from backend/)
 .venv/bin/uvicorn pendel.main:app --reload
+uv sync --locked --extra dev           # after changing dependencies: uv lock
 .venv/bin/pytest                       # all tests
 .venv/bin/pytest tests/test_health.py::test_health   # single test
 .venv/bin/ruff check . && .venv/bin/ruff format .

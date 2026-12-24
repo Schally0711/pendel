@@ -6,14 +6,19 @@
 	import { auth } from '#lib/session.svelte.js';
 	import { errorText } from '#lib/errors.js';
 	import { instance } from '#lib/instance.svelte.js';
-	import type { Invitation, User } from '#lib/types.js';
+	import type { AdminInstance, AdminUser, Invitation, MailTestResult, User } from '#lib/types.js';
 	import Alert from '#lib/components/Alert.svelte';
 	import InstanceBackup from '#lib/components/InstanceBackup.svelte';
-	import { Check, Copy, Crown, Globe, KeyRound, Plus, ShieldOff, Trash2 } from '@lucide/svelte';
+	import { Check, Copy, Crown, Globe, KeyRound, Plus, Send, ShieldOff, Trash2, UserCheck } from '@lucide/svelte';
 
 	let invitations = $state<Invitation[]>([]);
-	let users = $state<User[]>([]);
+	let all = $state<AdminUser[]>([]);
+	const users = $derived(all.filter((u) => !u.pending));
+	const pending = $derived(all.filter((u) => u.pending));
+	let info = $state<AdminInstance | null>(null);
 	let note = $state('');
+	let inviteEmail = $state('');
+	let emailed = $state<boolean | null>(null);
 	let validDays = $state(7);
 	let link = $state<string | null>(null);
 	let copied = $state(false);
@@ -29,7 +34,8 @@
 		e.preventDefault();
 		instanceMsg = null;
 		try {
-			const r = await api.put<{ public_url: string | null }>('/admin/instance', { public_url: publicUrl || null });
+			const r = await api.put<AdminInstance>('/admin/instance', { public_url: publicUrl || null });
+			info = r;
 			await instance.load(true);
 			publicUrl = r.public_url ?? '';
 			instanceMsg = { text: m.saved(), tone: 'success' };
@@ -41,21 +47,68 @@
 	async function load() {
 		await instance.load();
 		publicUrl = instance.publicUrl ?? '';
-		[invitations, users] = await Promise.all([
+		[info, invitations, all] = await Promise.all([
+			api.get<AdminInstance>('/admin/instance'),
 			api.get<Invitation[]>('/admin/invitations'),
-			api.get<User[]>('/admin/users')
+			api.get<AdminUser[]>('/admin/users')
 		]);
 	}
 	onMount(load);
+
+	async function toggleRegistration(e: Event & { currentTarget: HTMLInputElement }) {
+		const box = e.currentTarget;
+		error = null;
+		try {
+			info = await api.put<AdminInstance>('/admin/instance', { registration_open: box.checked });
+		} catch (err) {
+			box.checked = !box.checked;
+			error = errorText(err);
+		}
+	}
+
+	let mailBusy = $state(false);
+	let mailMsg = $state<{ text: string; tone: 'error' | 'success' } | null>(null);
+	async function testMail() {
+		mailBusy = true;
+		mailMsg = null;
+		try {
+			const r = await api.post<MailTestResult>('/admin/mail/test');
+			mailMsg = r.ok
+				? { text: m.mail_sent_to({ to: r.to }), tone: 'success' }
+				: { text: `${m.mail_failed()} ${r.error ?? ''}`, tone: 'error' };
+		} catch (err) {
+			mailMsg = { text: errorText(err), tone: 'error' };
+		} finally {
+			mailBusy = false;
+		}
+	}
+
+	async function decide(u: AdminUser, approve: boolean) {
+		const who = { name: u.display_name, email: u.email };
+		if (approve ? !u.email_confirmed && !confirm(m.approve_unconfirmed(who)) : !confirm(m.reject_confirm(who))) return;
+		error = null;
+		try {
+			await (approve ? api.post(`/admin/users/${u.id}/approve`) : api.del(`/admin/users/${u.id}`));
+			await load();
+		} catch (err) {
+			error = errorText(err);
+		}
+	}
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		error = null;
 		try {
-			const inv = await api.post<Invitation>('/admin/invitations', { note, valid_days: validDays });
+			const inv = await api.post<Invitation>('/admin/invitations', {
+				note: note || inviteEmail,
+				valid_days: validDays,
+				email: inviteEmail || null,
+				locale: getLocale()
+			});
 			link = `${instance.baseUrl}/invite/${inv.token}`;
 			copied = false;
-			note = '';
+			emailed = inv.emailed ?? null;
+			note = inviteEmail = '';
 			await load();
 		} catch (err) {
 			error = errorText(err);
@@ -152,11 +205,24 @@
 
 	<section class="card space-y-4">
 		<h2 class="section-title">{m.invitations()}</h2>
-		<form class="grid gap-2 sm:grid-cols-[1fr_8rem_auto] sm:items-end" onsubmit={create}>
+		<label class="flex items-start gap-3 text-sm">
+			<input type="checkbox" class="mt-0.5 size-4 accent-brand-600" checked={info?.registration_open} onchange={toggleRegistration} />
+			<span>
+				<span class="block font-medium">{m.registration_open()}</span>
+				<span class="muted">{m.registration_open_text()}</span>
+			</span>
+		</label>
+		<form class="grid gap-2 sm:items-end {info?.mail && info.public_url ? 'sm:grid-cols-[1fr_1fr_8rem_auto]' : 'sm:grid-cols-[1fr_8rem_auto]'}" onsubmit={create}>
 			<div>
 				<label class="label" for="note">{m.invite_note()}</label>
 				<input id="note" class="input" bind:value={note} maxlength="255" />
 			</div>
+			{#if info?.mail && info.public_url}
+				<div>
+					<label class="label" for="invite-email">{m.invite_email()}</label>
+					<input id="invite-email" type="email" class="input" bind:value={inviteEmail} maxlength="255" autocomplete="off" />
+				</div>
+			{/if}
 			<div>
 				<label class="label" for="days">{m.valid_days()}</label>
 				<input id="days" type="number" min="1" max="90" class="input" bind:value={validDays} />
@@ -166,6 +232,9 @@
 
 		{#if link}
 			<div class="rounded-2xl bg-brand-50 p-4 dark:bg-brand-900/30">
+				{#if emailed !== null}
+					<div class="mb-3"><Alert message={emailed ? m.invite_emailed() : m.invite_not_emailed()} tone={emailed ? 'success' : 'error'} /></div>
+				{/if}
 				<p class="mb-2 text-sm font-medium">{m.invitation_link()}</p>
 				<div class="flex gap-2">
 					<input class="input font-mono text-xs" readonly value={link} onfocus={(e) => e.currentTarget.select()} />
@@ -195,6 +264,27 @@
 			</ul>
 		{/if}
 	</section>
+
+	{#if pending.length}
+		<section class="card">
+			<h2 class="section-title">{m.pending_users()}</h2>
+			<ul class="divide-y divide-slate-100 dark:divide-slate-800">
+				{#each pending as u (u.id)}
+					<li class="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+						<span class="min-w-40 flex-1">
+							<span class="block truncate font-medium">{u.display_name}</span>
+							<span class="block truncate text-xs muted">{u.email} · {fmt(u.created_at)}</span>
+						</span>
+						{#if !u.email_confirmed}
+							<span class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">{m.email_unconfirmed()}</span>
+						{/if}
+						<button class="btn-primary" onclick={() => decide(u, true)}><UserCheck class="size-4" />{m.approve()}</button>
+						<button class="btn-danger" onclick={() => decide(u, false)}>{m.reject()}</button>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<section class="card">
 		<h2 class="section-title">{m.users()}</h2>
@@ -251,6 +341,31 @@
 			</div>
 		{/if}
 	</section>
+
+	{#if info}
+		<section class="card space-y-3">
+			<div>
+				<h2 class="section-title mb-1">{m.services()}</h2>
+				<p class="text-sm muted">{m.services_text()}</p>
+			</div>
+			<dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+				<dt class="font-medium">{m.service_mail()}</dt>
+				<dd class="muted break-words">{info.mail ? `${info.mail_from} · ${info.mail_server}` : m.service_off()}</dd>
+				<dt class="font-medium">{m.service_sso()}</dt>
+				<dd class="muted break-words">
+					{info.sso_name ? `${info.sso_name} · ${info.sso_issuer}` : m.service_off()}
+					{#if !info.password_login}· {m.password_login_off()}{/if}
+				</dd>
+				<dt class="font-medium">{m.service_metrics()}</dt>
+				<dd class="muted">{info.metrics ? m.service_metrics_on() : m.service_off()}</dd>
+			</dl>
+			{#if info.mail}
+				{#if !info.public_url}<p class="text-sm text-amber-700 dark:text-amber-400">{m.mail_needs_url()}</p>{/if}
+				<button class="btn-secondary" disabled={mailBusy} onclick={testMail}><Send class="size-4" />{m.mail_test()}</button>
+				{#if mailMsg}<Alert message={mailMsg.text} tone={mailMsg.tone} />{/if}
+			{/if}
+		</section>
+	{/if}
 
 	<InstanceBackup />
 </div>

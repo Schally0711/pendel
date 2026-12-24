@@ -2,11 +2,27 @@
 
 Alle nennenswerten Änderungen pro Version. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [Unveröffentlicht]
+## [0.9.2] – unveröffentlicht (Beta)
 
+### Neu
+
+- **Single Sign-on** über OpenID Connect (Authentik, Keycloak, Pocket ID …): Konto verknüpfen, per Einladung oder
+  automatisch anlegen, Gruppen für Zugang und Admin-Rechte, Passwort-Anmeldung abschaltbar
+- **E-Mail-Versand** per SMTP: Einladungen, „Passwort vergessen?“, Hinweise zur Registrierung, Testmail
+- **Wochenbericht** per E-Mail, montags ab 7 Uhr (*Konto → Berichte & Freigaben*)
+- **Selbstregistrierung mit Freigabe** durch einen Admin (*Verwaltung*, standardmäßig aus)
+- **Prometheus-Metriken** unter `/metrics` (mit `PENDEL_METRICS_TOKEN`); eigene Zeiten nur nach Freigabe
+- `python -m pendel.cli password-link <e-mail>` erzeugt auf dem Server einen Link zum Festlegen des Passworts
 - Intelligenter Start (`device_active`): Arbeitsgerät aktiv → Homeoffice startet nur an Arbeitstagen ohne Abwesenheit,
   wenn nichts läuft und heute noch nicht gearbeitet wurde; Anleitung für Home Assistant, Windows und macOS
 - OwnTracks-Einrichtung: Hinweis für iOS – vor dem Scannen in OwnTracks „Allow external configuration“ einschalten
+
+### Geändert
+
+- Der **Einrichtungscode** steht nicht mehr im Log, sondern in der Datei `setup-code` im Datenverzeichnis
+  (`docker exec pendel cat /data/setup-code`)
+- Alle Abhängigkeiten sind festgeschrieben (Python und npm per Lockfile mit Hashes, GitHub Actions auf Commits,
+  Basis-Images auf Digests)
 
 ## [0.9.1] – 2026-10-16 (Beta)
 

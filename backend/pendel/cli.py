@@ -1,6 +1,7 @@
 """Command line tools for administrators.
 
 python -m pendel.cli create-token <email> <name> [--out FILE]
+python -m pendel.cli password-link <email>   (24 h link to set a password, e.g. if SSO is broken)
 python -m pendel.cli backup [FILE]      (default: <data dir>/backups/pendel-manual-<time>.db)
 """
 
@@ -36,6 +37,21 @@ def create_token(email: str, name: str, out: str | None) -> int:
     return 0
 
 
+def password_link(email: str) -> int:
+    from .api.account import create_reset
+    from .instance import public_url
+
+    migrate()
+    with get_sessionmaker()() as db:
+        user = db.scalar(select(User).where(User.email == normalize_email(email)))
+        if user is None:
+            print(f"no user with e-mail {email}", file=sys.stderr)
+            return 1
+        token, _ = create_reset(db, user, created_by_id=None)
+        print(f"{public_url(db) or 'http://<your-pendel-address>'}/reset/{token}")
+    return 0
+
+
 def backup(out: str | None) -> int:
     target = backup_database(get_engine(), "manual", Path(out) if out else None)
     if target is None:
@@ -52,6 +68,8 @@ def main(argv: list[str] | None = None) -> int:
     ct.add_argument("email")
     ct.add_argument("name")
     ct.add_argument("--out", help="write the token to this file (mode 600) instead of stdout")
+    pl = sub.add_parser("password-link", help="create a one-time link to set a user's password")
+    pl.add_argument("email")
     bk = sub.add_parser("backup", help="write a consistent copy of the database")
     bk.add_argument(
         "file", nargs="?", help="target file (default: <data dir>/backups/pendel-manual-<time>.db)"
@@ -59,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "create-token":
         return create_token(args.email, args.name, args.out)
+    if args.command == "password-link":
+        return password_link(args.email)
     if args.command == "backup":
         return backup(args.file)
     return 2

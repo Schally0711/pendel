@@ -63,10 +63,12 @@
 				/>
 			</div>
 			<div class="grid gap-3 sm:grid-cols-2">
-				<div>
-					<label class="label" for="restore-pw">{m.password()}</label>
-					<input id="restore-pw" type="password" class="input" bind:value={password} required autocomplete="current-password" />
-				</div>
+				{#if auth.user?.has_password}
+					<div>
+						<label class="label" for="restore-pw">{m.password()}</label>
+						<input id="restore-pw" type="password" class="input" bind:value={password} required autocomplete="current-password" />
+					</div>
+				{/if}
 				{#if auth.user?.totp_enabled}
 					<div>
 						<label class="label" for="restore-code">{m.totp_code()}</label>

@@ -7,7 +7,19 @@ All timestamps are stored in UTC. A work session or commute belongs to the local
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -87,7 +99,8 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # None = single sign-on only
+    password_hash: Mapped[str | None] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(100))
     locale: Mapped[str] = mapped_column(String(8), default="de")
     timezone: Mapped[str] = mapped_column(String(64), default="Europe/Berlin")
@@ -100,12 +113,45 @@ class User(Base):
     totp_secret: Mapped[str | None] = mapped_column(String(64))
     totp_enabled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     totp_last_step: Mapped[int | None] = mapped_column(Integer)
+    # Self-registered and not yet approved by an admin: the account exists but cannot log in.
+    pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Set while the e-mail address of a self-registration still has to be confirmed
+    confirm_token_hash: Mapped[str | None] = mapped_column(String(64))
+    weekly_report: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Monday of the last week that was reported (or skipped)
+    weekly_report_week: Mapped[date | None] = mapped_column(Date)
+    # Opt-in: expose own working time and balance to the instance's Prometheus metrics
+    share_metrics: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     work_models: Mapped[list["WorkModel"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     @property
     def totp_enabled(self) -> bool:
         return self.totp_enabled_at is not None
+
+    @property
+    def has_password(self) -> bool:
+        return self.password_hash is not None
+
+    @property
+    def email_confirmed(self) -> bool:
+        return self.confirm_token_hash is None
+
+
+class UserIdentity(Base):
+    """Account at the single sign-on provider linked to a user. Matched by issuer + subject only,
+    never by e-mail address (which people can often change at the provider)."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("issuer", "subject"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    issuer: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    label: Mapped[str] = mapped_column(String(255), default="")  # e-mail or name there, for display
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class Employment(Base):

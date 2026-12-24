@@ -4,6 +4,7 @@
 
 Alles liegt in der Datenbank auf **deinem** Server. Pendel sendet nichts an Dritte, hat keine Telemetrie,
 lädt keine externen Skripte oder Schriften und braucht keinen Internetzugang (außer du stellst es selbst ins Netz).
+Ausnahmen, die du selbst einrichtest: E-Mails gehen über deinen SMTP-Server, Single Sign-on spricht mit deinem Anbieter.
 
 | Daten | Wozu |
 |---|---|
@@ -13,12 +14,15 @@ lädt keine externen Skripte oder Schriften und braucht keinen Internetzugang (a
 | Ortsmeldungen der Automatik (Zeitpunkt, Zone, betreten/verlassen, ausgelöste Aktion) | Nachvollziehbarkeit im Tageseditor |
 | Angemeldete Geräte (Browser-Kennung, Anmelde- und letzte Aktivitätszeit) | Geräteübersicht, Abmelden |
 | API-Tokens (nur als Hash), Einladungen | Integrationen, Registrierung |
+| Verknüpfte SSO-Anmeldung (Anbieter, Kennung, E-Mail dort) | Single Sign-on |
 
 **Keine Standortdaten:** Pendel speichert keine Koordinaten. OwnTracks schickt zwar Standortpunkte mit,
 die werden aber sofort verworfen; gespeichert wird nur „Region X betreten/verlassen“.
 
 Jede Person sieht nur ihre eigenen Daten. Admins können Personen einladen und löschen, aber keine Zeiten anderer
-einsehen. Beim Löschen einer Person werden alle ihre Daten gelöscht.
+einsehen. Ausnahme mit Zustimmung: Wer seine Zeiten für Prometheus freigibt, zeigt sie allen mit Zugriff auf die
+Metriken. Der **Wochenbericht** (freiwillig) enthält Arbeitszeiten und Abwesenheiten, auch Krankheitstage, und liegt
+danach im Postfach. Beim Löschen einer Person werden alle ihre Daten gelöscht.
 
 **Auskunft und Löschung:** Unter *Konto → Deine Daten* kann jede Person alles, was Pendel über sie speichert, als
 JSON herunterladen (ohne Passwort-Hash und Tokens) und ihr Konto selbst löschen. Ausnahme: Der letzte Admin kann sich
@@ -43,9 +47,15 @@ Passwort-Hashes und Token-Hashes. Nur Admins können sie herunterladen.
   einer Person zurücksetzen, wenn Handy und Codes verloren sind.
 - **Geräte:** unter *Konto → Angemeldete Geräte* siehst du alle Anmeldungen und kannst einzelne oder alle anderen
   abmelden. Eine Passwortänderung und das Einschalten der Zwei-Faktor-Anmeldung melden alle anderen Geräte ab.
-- **Erste Einrichtung** nur mit dem Einrichtungscode aus dem Server-Log, damit niemand eine frische Instanz übernimmt.
-- **Keine offene Registrierung:** neue Konten nur über Einladungslinks (einmalig, befristet).
-- **Passwort vergessen:** Ein Admin erzeugt einen Link zum Zurücksetzen (24 Stunden, einmalig). Danach ist die Person
+- **Erste Einrichtung** nur mit dem Einrichtungscode aus einer nur auf dem Server lesbaren Datei, damit niemand eine frische Instanz übernimmt.
+- **Neue Konten** nur über Einladungslinks (einmalig, befristet). Admins können zusätzlich die Selbstregistrierung
+  einschalten: Solche Konten sind gesperrt, bis ein Admin sie freigibt; ist E-Mail eingerichtet, muss vorher die
+  Adresse bestätigt werden. Ob eine Adresse schon bekannt ist, verrät Pendel nicht.
+- **Single Sign-on (optional):** OpenID Connect mit PKCE, State und Nonce; ID-Tokens nur mit asymmetrischer Signatur.
+  Konten werden über Anbieter und Kennung zugeordnet, nie über die E-Mail-Adresse. Konten ohne Passwort müssen sich vor
+  heiklen Aktionen (z. B. Konto löschen) neu anmelden.
+- **Passwort vergessen:** Ein Link zum Zurücksetzen (24 Stunden, einmalig) kommt per E-Mail, falls eingerichtet, sonst
+  erzeugt ihn ein Admin. Danach ist die Person
   überall abgemeldet; eine eingerichtete Zwei-Faktor-Anmeldung bleibt bestehen.
 - **API-Tokens** gelten für Integrationen; sie umgehen die Zwei-Faktor-Anmeldung. Gib sie nur Geräten und
   Diensten, denen du vertraust, und widerrufe sie, wenn du sie nicht mehr brauchst.

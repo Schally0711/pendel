@@ -124,6 +124,7 @@
 <section class="card space-y-6">
 	<h2 class="section-title">{m.security()}</h2>
 
+	{#if auth.user?.has_password}
 	<div class="flex flex-wrap items-start gap-4">
 		<span
 			class="grid size-10 shrink-0 place-items-center rounded-full {status?.enabled
@@ -147,6 +148,7 @@
 			<button class="btn-primary" onclick={() => open('password')}>{m.totp_setup()}</button>
 		{/if}
 	</div>
+	{/if}
 
 	<div>
 		<div class="mb-1 font-medium">{m.sessions_title()}</div>

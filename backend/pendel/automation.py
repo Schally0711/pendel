@@ -153,10 +153,14 @@ def on_leave(db: Session, user: User, place: Place, t: datetime) -> list[str]:
                 )
             )
             actions.append("commute_to_work_started")
-    elif place.kind == PlaceKind.OFFICE:
-        if session and session.kind == PlaceKind.OFFICE and _open_gap(session) is None:
-            session.breaks.append(Break(start=t, kind=BreakKind.OFFICE_GAP, deducted=True))
-            actions.append("office_gap_started")
+    elif (
+        place.kind == PlaceKind.OFFICE
+        and session
+        and session.kind == PlaceKind.OFFICE
+        and _open_gap(session) is None
+    ):
+        session.breaks.append(Break(start=t, kind=BreakKind.OFFICE_GAP, deducted=True))
+        actions.append("office_gap_started")
     return actions or ["no_change"]
 
 

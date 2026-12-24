@@ -55,6 +55,8 @@ def test_naive_datetime_rejected(admin):
 
 
 def test_manual_session_and_report(admin):
+    model = admin.get("/api/work-models").json()[0]  # starts in the current month by default
+    admin.put(f"/api/work-models/{model['id']}", json=model | {"valid_from": "2026-10-01"})
     s = admin.post(
         "/api/sessions",
         json={"kind": "home", "start": "2026-10-14T08:00:00+02:00", "end": "2026-10-14T17:00:00+02:00"},
