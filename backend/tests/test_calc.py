@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -85,6 +86,44 @@ def test_auto_break_respects_minimum_work_time():
     r = evaluate_day(DAY, 240, [session("08:00", "12:00")], [], rules, NOW)
     assert r.breaks_effective == 0
     assert r.actual == 240
+
+
+AUTO_HOME = Rules(break_mode=BreakMode.AUTO_HOME, auto_break_minutes=30)
+
+
+def home(*args) -> SessionSpan:
+    return replace(session(*args), home=True)
+
+
+@pytest.mark.parametrize(
+    ("sessions", "expected"),
+    [
+        ([home("08:00", "16:30")], 30),
+        ([session("08:00", "16:30")], 0),  # office: nothing automatic
+        ([session("08:00", "16:30", ("12:00", "12:20", True))], 20),
+        ([home("08:00", "16:30", ("12:00", "12:10", True))], 30),  # topped up, not added
+        ([home("08:00", "16:30", ("12:00", "13:00", True))], 60),  # longer recorded break wins
+        ([home("08:00", "16:30", ("10:00", "12:00", False))], 30),  # customer visit is no break
+        ([session("08:00", "12:00"), home("13:00", "17:00")], 30),
+        # A break recorded in the office counts for the whole day
+        ([session("08:00", "14:00", ("12:00", "12:40", True)), home("15:00", "17:00")], 40),
+        # Only the time at home is reduced
+        ([session("08:00", "16:00"), home("20:00", "20:10")], 10),
+        ([], 0),
+    ],
+)
+def test_auto_break_only_at_home(sessions, expected):
+    r = evaluate_day(DAY, 480, sessions, [], AUTO_HOME, NOW)
+    assert r.breaks_effective == expected
+    assert r.actual == r.gross - expected
+
+
+def test_auto_break_at_home_minimum_counts_home_time_only():
+    rules = replace(AUTO_HOME, auto_break_min_work_minutes=360)
+    mixed = evaluate_day(DAY, 480, [session("08:00", "12:00"), home("13:00", "17:00")], [], rules, NOW)
+    assert mixed.breaks_effective == 0
+    full = evaluate_day(DAY, 480, [home("08:00", "14:00")], [], rules, NOW)
+    assert full.breaks_effective == 30
 
 
 def test_missing_legal_break_warns():

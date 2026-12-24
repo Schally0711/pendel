@@ -120,6 +120,19 @@ def test_work_model_rules(admin):
     assert new.status_code == 201
 
 
+def test_automatic_break_only_at_home(admin):
+    model = {"valid_from": "2026-06-01", "break_mode": "auto_home", "auto_break_minutes": 30}
+    created = admin.post("/api/work-models", json=model)
+    assert created.status_code == 201
+    assert created.json()["break_mode"] == "auto_home"
+    for day, kind in (("2026-06-02", "home"), ("2026-06-03", "office")):
+        body = {"kind": kind, "start": f"{day}T06:00:00Z", "end": f"{day}T14:30:00Z"}
+        assert admin.post("/api/sessions", json=body).status_code == 201
+    report = admin.get("/api/report", params={"from": "2026-06-02", "to": "2026-06-03"}).json()
+    days = report["days"] if isinstance(report, dict) else report
+    assert [(d["breaks_effective"], d["actual"]) for d in days] == [(30, 480), (0, 510)]
+
+
 def test_today_actual_seconds_survive_restart(admin):
     """Short sessions must not be rounded away when work is stopped and restarted."""
     now = datetime.now(UTC)

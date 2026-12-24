@@ -241,8 +241,8 @@
 
 			<div class="space-y-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50">
 				<div class="label">{m.break_rule()}</div>
-				<div class="grid gap-2 sm:grid-cols-2">
-					{#each [['manual', m.break_mode_manual()], ['auto', m.break_mode_auto()]] as [value, label] (value)}
+				<div class="grid gap-2 sm:grid-cols-3">
+					{#each [['manual', m.break_mode_manual()], ['auto', m.break_mode_auto()], ['auto_home', m.break_mode_auto_home()]] as [value, label] (value)}
 						<label
 							class="flex cursor-pointer items-center gap-2 rounded-xl bg-white p-3 text-sm ring-1 ring-slate-200 has-checked:ring-2 has-checked:ring-brand-500 dark:bg-slate-900 dark:ring-slate-700"
 						>
@@ -251,7 +251,7 @@
 						</label>
 					{/each}
 				</div>
-				{#if model.break_mode === 'auto'}
+				{#if model.break_mode !== 'manual'}
 					<div class="grid gap-4 sm:grid-cols-2">
 						<div>
 							<label class="label" for="abm">{m.auto_break_minutes()}</label>
@@ -262,6 +262,9 @@
 							<input id="abw" type="number" min="0" max="1440" class="input" bind:value={model.auto_break_min_work_minutes} />
 						</div>
 					</div>
+					{#if model.break_mode === 'auto_home'}
+						<p class="text-xs muted">{m.break_mode_auto_home_help()}</p>
+					{/if}
 				{/if}
 				<div>
 					<label class="label" for="gap">{m.office_gap_max()}</label>

@@ -12,6 +12,8 @@ Alle nennenswerten Änderungen pro Version. Format angelehnt an [Keep a Changelo
 - **Wochenbericht** per E-Mail, montags ab 7 Uhr (*Konto → Berichte & Freigaben*)
 - **Selbstregistrierung mit Freigabe** durch einen Admin (*Verwaltung*, standardmäßig aus)
 - **Prometheus-Metriken** unter `/metrics` (mit `PENDEL_METRICS_TOKEN`); eigene Zeiten nur nach Freigabe
+- **Automatische Pause nur im Homeoffice:** dritte Pausenregel im Arbeitszeitmodell; im Büro zählen weiter nur
+  erfasste Pausen
 - `python -m pendel.cli password-link <e-mail>` erzeugt auf dem Server einen Link zum Festlegen des Passworts
 - Intelligenter Start (`device_active`): Arbeitsgerät aktiv → Homeoffice startet nur an Arbeitstagen ohne Abwesenheit,
   wenn nichts läuft und heute noch nicht gearbeitet wurde; Anleitung für Home Assistant, Windows und macOS

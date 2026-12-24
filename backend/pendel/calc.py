@@ -34,6 +34,7 @@ class BreakSpan(Span):
 @dataclass(frozen=True)
 class SessionSpan(Span):
     breaks: tuple[BreakSpan, ...] = ()
+    home: bool = False  # worked from home
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,30 @@ def required_break(work_minutes: float) -> int:
     return 0
 
 
+def _recorded_breaks(sessions: list[SessionSpan], now: datetime) -> float:
+    return sum(min(b.minutes(now), s.minutes(now)) for s in sessions for b in s.breaks if b.deducted)
+
+
+def _automatic_break(sessions: list[SessionSpan], recorded: float, rules: Rules, now: datetime) -> float:
+    """Minutes deducted on top of the recorded breaks.
+
+    Every recorded break of the day counts towards the automatic one. With AUTO_HOME only work from
+    home triggers it and only that time is reduced, so an office day never loses more than its
+    recorded breaks.
+    """
+    if rules.break_mode == BreakMode.AUTO:
+        affected = sessions
+    elif rules.break_mode == BreakMode.AUTO_HOME:
+        affected = [s for s in sessions if s.home]
+    else:
+        return 0
+    gross = sum(s.minutes(now) for s in affected)
+    if not affected or gross < rules.auto_break_min_work_minutes:
+        return 0
+    missing = max(rules.auto_break_minutes - recorded, 0)
+    return min(missing, max(gross - _recorded_breaks(affected, now), 0))
+
+
 def evaluate_day(
     day: date,
     target: int,
@@ -100,12 +125,8 @@ def evaluate_day(
     now: datetime,
 ) -> DayResult:
     gross = sum(s.minutes(now) for s in sessions)
-    recorded = sum(min(b.minutes(now), s.minutes(now)) for s in sessions for b in s.breaks if b.deducted)
-
-    effective = recorded
-    if rules.break_mode == BreakMode.AUTO and sessions and gross >= rules.auto_break_min_work_minutes:
-        effective = max(recorded, rules.auto_break_minutes)
-    effective = min(effective, gross)
+    recorded = _recorded_breaks(sessions, now)
+    effective = min(recorded + _automatic_break(sessions, recorded, rules, now), gross)
 
     commute = sum(c.minutes(now) for c in commutes)
     commute_credit = commute * rules.commute_credit_percent / 100

@@ -86,7 +86,7 @@ def evaluate_days(
     ):
         breaks = tuple(BreakSpan(b.start, b.end, b.deducted) for b in s.breaks)
         local_day = s.start.astimezone(tz).date()
-        sessions[local_day].append(SessionSpan(s.start, s.end, breaks))
+        sessions[local_day].append(SessionSpan(s.start, s.end, breaks, home=s.kind == PlaceKind.HOME))
         if s.kind not in kinds[local_day]:
             kinds[local_day].append(s.kind)
     commutes: dict[date, list[Span]] = defaultdict(list)

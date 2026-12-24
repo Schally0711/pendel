@@ -44,6 +44,7 @@ class PlaceKind(enum.StrEnum):
 class BreakMode(enum.StrEnum):
     MANUAL = "manual"  # only recorded breaks count
     AUTO = "auto"  # a fixed daily break is deducted; longer recorded breaks win
+    AUTO_HOME = "auto_home"  # like AUTO, but only for work from home
 
 
 class DayKind(enum.StrEnum):

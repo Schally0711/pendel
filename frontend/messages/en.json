@@ -111,6 +111,8 @@
 	"break_rule": "Break rule",
 	"break_mode_manual": "Record breaks manually",
 	"break_mode_auto": "Deduct a fixed break automatically",
+	"break_mode_auto_home": "Deduct automatically only when working from home",
+	"break_mode_auto_home_help": "In the office only recorded breaks count. When working from home, whatever is missing from the automatic break is deducted.",
 	"auto_break_minutes": "Automatic break (minutes)",
 	"auto_break_min_work": "Only deduct from working time (minutes, 0 = always)",
 	"legal_break_check": "Warn when legal breaks are missing",

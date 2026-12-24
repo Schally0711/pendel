@@ -1,7 +1,7 @@
 // Mirrors backend/pendel/schemas.py
 
 export type PlaceKind = 'home' | 'office' | 'other';
-export type BreakMode = 'manual' | 'auto';
+export type BreakMode = 'manual' | 'auto' | 'auto_home';
 export type DayKind =
 	| 'vacation'
 	| 'vacation_half'

@@ -58,11 +58,17 @@ Unter **Region & Zeitzone** stehen Bundesland (für Feiertage) und Zeitzone (wan
 
 ## Pausen
 
-Zwei Pausenregeln stehen zur Wahl:
+Drei Pausenregeln stehen zur Wahl:
 
 - **Pausen manuell erfassen:** Abgezogen wird, was du als Pause erfasst.
 - **Feste Pause automatisch abziehen:** Pro Arbeitstag werden z. B. 30 Minuten abgezogen, optional erst ab einer
   Mindestarbeitszeit. Erfasst du eine längere Pause, zählt die längere.
+- **Nur im Homeoffice automatisch abziehen:** wie oben, aber nur für Arbeit im Homeoffice; im Büro zählen nur erfasste
+  Pausen. An gemischten Tagen werden alle erfassten Pausen des Tages angerechnet und nur der Rest von der
+  Homeoffice-Zeit abgezogen. Die Mindestarbeitszeit bezieht sich hier auf die Zeit im Homeoffice.
+
+Die Regel gehört zum Arbeitszeitmodell und gilt ab dessen „gültig ab“-Datum, auch für bereits erfasste Tage. Sollen
+frühere Tage unverändert bleiben, lege ein neues Modell mit späterem Datum an.
 
 Unabhängig davon prüft Pendel die **gesetzlichen Pausen** (§ 4 ArbZG) und warnt: mehr als 6 Stunden Arbeit
 → mindestens 30 Minuten Pause, mehr als 9 Stunden → mindestens 45 Minuten. Ebenso bei mehr als 10 Stunden Arbeit
