@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen pro Version. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [0.9.2] – unveröffentlicht (Beta)
+## [0.9.2] – 2026-12-25 (Beta)
 
 ### Neu
 

@@ -81,6 +81,6 @@ python ../tools/screenshots.py http://127.0.0.1:8765 demo   # braucht Playwright
 
 1. Version in `backend/pyproject.toml` (danach `uv lock`), `backend/pendel/__init__.py` und `frontend/package.json` erhöhen,
    `CHANGELOG.md` ergänzen.
-2. Tag setzen und pushen: `git tag v0.9.1 && git push --tags`.
+2. Tag setzen und pushen: `git tag v0.9.2 && git push --tags`.
 3. Der Workflow `release.yml` baut das Image für amd64/arm64 (`ghcr.io/schally0711/pendel:<version>`, `:<major.minor>`,
    `:latest`) und legt ein GitHub-Release mit dem Installationspaket an. Versionen `0.x` werden als Vorabversion markiert.
