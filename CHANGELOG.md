@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen pro Version. Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.9.3] – 2026-12-25 (Beta)
+
+### Behoben
+
+- Das Container-Image für 0.9.2 wurde nie fertig gebaut und fehlt deshalb. Oberfläche und Paketliste entstehen jetzt
+  ohne ARM-Emulation; sonst gleicht diese Version 0.9.2
+
 ## [0.9.2] – 2026-12-25 (Beta)
 
 ### Neu
