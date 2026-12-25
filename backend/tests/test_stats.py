@@ -141,7 +141,11 @@ def test_today_counts_only_worked_time(admin):
         f"/api/work-models/{model['id']}",
         json={**model, "valid_from": today, "target_sat": 480, "target_sun": 480},
     )
+    # Has a target even if the tests run on a public holiday
+    assert admin.put(f"/api/days/{today}", json={"kind": "workday"}).status_code == 200
     start = datetime.now(UTC) - timedelta(hours=2)
+    if start.astimezone(ZoneInfo("Europe/Berlin")).date().isoformat() != today:
+        pytest.skip("test data would span local midnight")
     admin.post(
         "/api/sessions",
         json={"kind": "home", "start": start.isoformat(), "end": (start + timedelta(hours=1)).isoformat()},
